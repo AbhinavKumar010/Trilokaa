@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -11,7 +11,13 @@ import {
   Paper
 } from '@mui/material';
 import { useVideo } from '../contexts/VideoContext';
+import { videoCategories } from '../data/categories';
 import VideoCard from '../components/VideoCard';
+
+const categories = [
+  { label: 'All', value: '' },
+  ...videoCategories.map((category) => ({ label: category, value: category })),
+];
 
 const Trending = () => {
   const { fetchVideos, loading } = useVideo();
@@ -19,26 +25,13 @@ const Trending = () => {
   const [trendingVideos, setTrendingVideos] = useState([]);
   const [error, setError] = useState('');
 
-  const categories = [
-    { label: 'Now', value: 'now' },
-    { label: 'Music', value: 'music' },
-    { label: 'Gaming', value: 'gaming' },
-    { label: 'News', value: 'news' },
-    { label: 'Movies', value: 'movies' },
-    { label: 'Live', value: 'live' }
-  ];
-
-  useEffect(() => {
-    fetchTrendingVideos();
-  }, [activeTab]);
-
-  const fetchTrendingVideos = async () => {
+  const fetchTrendingVideos = useCallback(async () => {
     setError('');
     const category = categories[activeTab].value;
 
     try {
       const result = await fetchVideos({
-        category: category === 'now' ? '' : category,
+        category,
         sortBy: 'views',
         page: 1,
         limit: 20
@@ -60,7 +53,11 @@ const Trending = () => {
       }
       setTrendingVideos([]);
     }
-  };
+  }, [activeTab, fetchVideos]);
+
+  useEffect(() => {
+    fetchTrendingVideos();
+  }, [fetchTrendingVideos]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
@@ -91,7 +88,7 @@ const Trending = () => {
             color="text.secondary"
             sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}
           >
-            The most popular videos on YouTube right now
+            Popular videos on Trilokaa
           </Typography>
         </Box>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -18,15 +18,16 @@ import {
 } from '@mui/material';
 import {
   Edit as EditIcon,
-  CameraAlt as CameraIcon,
   Settings as SettingsIcon
 } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
 
 const Profile = () => {
+  const navigate = useNavigate();
   const { user, updateProfile, isAuthenticated } = useAuth();
   const { showSuccess, showError } = useNotification();
   const [activeTab, setActiveTab] = useState(0);
@@ -39,18 +40,7 @@ const Profile = () => {
     profilePicture: ''
   });
 
-  useEffect(() => {
-    if (isAuthenticated && user) {
-      setProfileData({
-        channelName: user.channelName || '',
-        channelDescription: user.channelDescription || '',
-        profilePicture: user.profilePicture || ''
-      });
-      fetchUserVideos();
-    }
-  }, [isAuthenticated, user]);
-
-  const fetchUserVideos = async () => {
+  const fetchUserVideos = useCallback(async () => {
     try {
       const userId = user?._id || user?.id;
       if (!userId) {
@@ -67,7 +57,18 @@ const Profile = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      setProfileData({
+        channelName: user.channelName || '',
+        channelDescription: user.channelDescription || '',
+        profilePicture: user.profilePicture || ''
+      });
+      fetchUserVideos();
+    }
+  }, [fetchUserVideos, isAuthenticated, user]);
 
   const handleEditProfile = () => {
     setEditDialogOpen(true);
@@ -83,6 +84,7 @@ const Profile = () => {
         showError(result.message || 'Failed to update profile');
       }
     } catch (error) {
+      console.error('Profile save failed:', error);
       showError('Failed to update profile');
     }
   };
@@ -125,21 +127,6 @@ const Profile = () => {
               >
                 {user.username?.charAt(0).toUpperCase()}
               </Avatar>
-              <IconButton
-                sx={{
-                  position: 'absolute',
-                  bottom: 0,
-                  right: 0,
-                  backgroundColor: 'primary.main',
-                  color: 'white',
-                  '&:hover': {
-                    backgroundColor: 'primary.dark',
-                  },
-                }}
-                size="small"
-              >
-                <CameraIcon />
-              </IconButton>
             </Box>
 
             <Box sx={{ flexGrow: 1 }}>
@@ -171,6 +158,7 @@ const Profile = () => {
                   variant="outlined"
                   startIcon={<SettingsIcon />}
                   sx={{ textTransform: 'none' }}
+                  onClick={() => navigate('/channel-management')}
                 >
                   Channel Settings
                 </Button>
@@ -220,8 +208,11 @@ const Profile = () => {
         {activeTab === 1 && (
           <Box sx={{ textAlign: 'center', py: 8 }}>
             <Typography variant="h6" color="text.secondary" gutterBottom>
-              Playlists feature coming soon!
+              Organize your saved videos into playlists.
             </Typography>
+            <Button variant="contained" onClick={() => navigate('/playlists')}>
+              Open playlists
+            </Button>
           </Box>
         )}
 

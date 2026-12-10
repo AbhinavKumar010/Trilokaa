@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react';
 import { Snackbar, Alert, IconButton } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
 
@@ -16,24 +16,22 @@ export const NotificationProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [currentNotification, setCurrentNotification] = useState(null);
 
-  const showNotification = (message, type = 'info', duration = 4000) => {
-    const id = Date.now();
+  const showNotification = useCallback((message, type = 'info', duration = 4000) => {
+    const id = `${Date.now()}-${Math.random()}`;
     const notification = { id, message, type, duration };
-    
-    setNotifications(prev => [...prev, notification]);
-    
-    if (!currentNotification) {
-      setCurrentNotification(notification);
-    }
-  };
 
-  const hideNotification = () => {
+    setCurrentNotification((current) => {
+      if (current) {
+        setNotifications((previous) => [...previous, notification]);
+        return current;
+      }
+      return notification;
+    });
+  }, []);
+
+  const hideNotification = useCallback(() => {
     setCurrentNotification(null);
-  };
-
-  const removeNotification = (id) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
+  }, []);
 
   useEffect(() => {
     if (currentNotification) {
@@ -46,16 +44,25 @@ export const NotificationProvider = ({ children }) => {
       setCurrentNotification(notifications[0]);
       setNotifications(prev => prev.slice(1));
     }
-  }, [currentNotification, notifications]);
+  }, [currentNotification, hideNotification, notifications]);
 
-  const value = {
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      showNotification('Your session expired. Sign in again to continue.', 'warning');
+    };
+
+    window.addEventListener('trilokaa:auth-expired', handleExpiredSession);
+    return () => window.removeEventListener('trilokaa:auth-expired', handleExpiredSession);
+  }, [showNotification]);
+
+  const value = useMemo(() => ({
     showNotification,
     hideNotification,
     showSuccess: (message, duration) => showNotification(message, 'success', duration),
     showError: (message, duration) => showNotification(message, 'error', duration),
     showWarning: (message, duration) => showNotification(message, 'warning', duration),
     showInfo: (message, duration) => showNotification(message, 'info', duration),
-  };
+  }), [hideNotification, showNotification]);
 
   return (
     <NotificationContext.Provider value={value}>

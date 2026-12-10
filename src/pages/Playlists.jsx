@@ -21,16 +21,17 @@ import {
   Add as AddIcon,
   PlayArrow as PlayIcon,
   MoreVert as MoreVertIcon,
-  Edit as EditIcon,
   Delete as DeleteIcon,
-  Share as ShareIcon
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
+import { mediaUrl } from '../utils/mediaUrl';
 
 const Playlists = () => {
-  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [playlists, setPlaylists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [openDialog, setOpenDialog] = useState(false);
@@ -46,8 +47,8 @@ const Playlists = () => {
 
   const fetchPlaylists = async () => {
     try {
-      const response = await axios.get('/api/auth/me');
-      setPlaylists(response.data.user.playlists || []);
+      const response = await axios.get('/api/playlists');
+      setPlaylists(response.data.playlists || []);
     } catch (error) {
       console.error('Error fetching playlists:', error);
     } finally {
@@ -62,7 +63,7 @@ const Playlists = () => {
       const response = await axios.post('/api/playlists', {
         name: newPlaylistName.trim()
       });
-      setPlaylists([...playlists, response.data]);
+      setPlaylists((current) => [...current, response.data.playlist]);
       setNewPlaylistName('');
       setOpenDialog(false);
     } catch (error) {
@@ -85,7 +86,7 @@ const Playlists = () => {
 
     try {
       await axios.delete(`/api/playlists/${selectedPlaylist._id}`);
-      setPlaylists(playlists.filter(p => p._id !== selectedPlaylist._id));
+      setPlaylists((current) => current.filter((playlist) => playlist._id !== selectedPlaylist._id));
       handleMenuClose();
     } catch (error) {
       console.error('Error deleting playlist:', error);
@@ -169,15 +170,20 @@ const Playlists = () => {
                     }}
                   >
                     {playlist.videos && playlist.videos.length > 0 ? (
-                      <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        {playlist.videos.slice(0, 4).map((video, index) => (
+                      <Box sx={{ display: 'flex', gap: 0.5, width: '100%', height: '100%' }}>
+                        {playlist.videos.slice(0, 4).map((video) => (
                           <Box
-                            key={index}
+                            key={video._id}
                             sx={{
                               width: '25%',
                               height: '100%',
                               backgroundColor: 'grey.300',
-                              borderRadius: 0.5
+                              borderRadius: 0.5,
+                              backgroundImage: video.thumbnailUrl
+                                ? `url("${mediaUrl(video.thumbnailUrl)}")`
+                                : 'none',
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
                             }}
                           />
                         ))}
@@ -223,6 +229,8 @@ const Playlists = () => {
                       startIcon={<PlayIcon />}
                       size="small"
                       sx={{ textTransform: 'none' }}
+                      disabled={!playlist.videos?.length}
+                      onClick={() => navigate(`/video/${playlist.videos[0]._id}`)}
                     >
                       Play All
                     </Button>
@@ -286,14 +294,6 @@ const Playlists = () => {
           open={Boolean(anchorEl)}
           onClose={handleMenuClose}
         >
-          <MenuItem onClick={handleMenuClose}>
-            <EditIcon sx={{ mr: 1 }} />
-            Edit
-          </MenuItem>
-          <MenuItem onClick={handleMenuClose}>
-            <ShareIcon sx={{ mr: 1 }} />
-            Share
-          </MenuItem>
           <MenuItem onClick={handleDeletePlaylist} sx={{ color: 'error.main' }}>
             <DeleteIcon sx={{ mr: 1 }} />
             Delete

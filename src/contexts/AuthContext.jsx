@@ -3,6 +3,11 @@ import axios from 'axios';
 
 const AuthContext = createContext(null);
 
+const normalizeUser = (userData) => ({
+  ...userData,
+  _id: userData?._id || userData?.id,
+});
+
 export const useAuth = () => {
   const context = useContext(AuthContext);
 
@@ -27,6 +32,29 @@ export const AuthProvider = ({ children }) => {
   }, [token]);
 
   useEffect(() => {
+    const handleExpiredSession = () => {
+      localStorage.removeItem('token');
+      delete axios.defaults.headers.common.Authorization;
+      setToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === 'token') {
+        setToken(event.newValue);
+      }
+    };
+
+    window.addEventListener('trilokaa:auth-expired', handleExpiredSession);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('trilokaa:auth-expired', handleExpiredSession);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     const checkAuth = async () => {
@@ -44,7 +72,7 @@ export const AuthProvider = ({ children }) => {
           signal: controller.signal,
         });
 
-        setUser(response.data.user);
+        setUser(normalizeUser(response.data.user));
       } catch (error) {
         if (controller.signal.aborted) return;
 
@@ -68,12 +96,10 @@ export const AuthProvider = ({ children }) => {
   }, [token]);
 
   const saveAuth = (newToken, userData) => {
-    const normalizedUser = { ...userData, _id: userData?._id || userData?.id };
-
     localStorage.setItem('token', newToken);
     axios.defaults.headers.common.Authorization = `Bearer ${newToken}`;
     setToken(newToken);
-    setUser(normalizedUser);
+    setUser(normalizeUser(userData));
   };
 
   const login = async (email, password) => {
@@ -154,7 +180,8 @@ export const AuthProvider = ({ children }) => {
   const updateProfile = async (profileData) => {
     try {
       const response = await axios.put('/api/users/profile', profileData);
-      setUser(response.data.user);
+      const updatedUser = response.data.user;
+      setUser(normalizeUser(updatedUser));
       return { success: true };
     } catch (error) {
       console.error('Profile update failed:', {

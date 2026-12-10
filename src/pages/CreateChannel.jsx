@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import {
   Box, Container, Paper, Typography, TextField, Button, Avatar,
-  IconButton, Grid, FormControl, InputLabel, Select, MenuItem, Chip, Card
+  IconButton, Grid, FormControl, InputLabel, Select, MenuItem, Card
 } from '@mui/material';
 import { PhotoCamera, ArrowBack, Public, Lock, CheckCircle, Upload } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
+import axios from 'axios';
 import './CreateChannel.css';
 
 const CreateChannel = () => {
@@ -17,9 +18,7 @@ const CreateChannel = () => {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     channelName: '', description: '', category: '', privacy: 'public',
-    bannerImage: null, profileImage: null, website: '',
-    socialLinks: { twitter: '', instagram: '', facebook: '', tiktok: '' },
-    tags: [], newTag: '',
+    bannerImage: '', profileImage: '',
   });
 
   const categories = [
@@ -28,25 +27,26 @@ const CreateChannel = () => {
   ];
 
   const handleInputChange = (field, value) => setFormData(prev => ({ ...prev, [field]: value }));
-  const handleSocialLinkChange = (platform, value) =>
-    setFormData(prev => ({ ...prev, socialLinks: { ...prev.socialLinks, [platform]: value }}));
-
   const handleImageUpload = (type, file) => {
-    if(file){
-      const reader = new FileReader();
-      reader.onload = e => setFormData(prev => ({ ...prev, [type]: e.target.result }));
-      reader.readAsDataURL(file);
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showNotification('Choose a valid image file.', 'error');
+      return;
     }
-  };
-
-  const handleAddTag = () => {
-    if(formData.newTag.trim() && formData.tags.length < 10){
-      setFormData(prev => ({ ...prev, tags: [...prev.tags, prev.newTag.trim()], newTag: '' }));
+    if (file.size > 1024 * 1024) {
+      showNotification('Images must be 1 MB or smaller.', 'error');
+      return;
     }
-  };
 
-  const handleRemoveTag = tagToRemove =>
-    setFormData(prev => ({ ...prev, tags: prev.tags.filter(tag => tag !== tagToRemove) }));
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setFormData((previous) => ({ ...previous, [type]: reader.result }));
+      }
+    };
+    reader.onerror = () => showNotification('Unable to read the selected image.', 'error');
+    reader.readAsDataURL(file);
+  };
 
   const handleSubmit = async e => {
     e.preventDefault();
@@ -56,11 +56,22 @@ const CreateChannel = () => {
     }
     setLoading(true);
     try{
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const token = localStorage.getItem('token');
+      await axios.post('/api/channels', {
+        name: formData.channelName.trim(),
+        description: formData.description,
+        category: formData.category || 'Uncategorized',
+        privacy: formData.privacy,
+        profileImage: formData.profileImage || '',
+        bannerImage: formData.bannerImage || '',
+      }, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       showNotification('Channel created successfully!', 'success');
-      navigate('/profile');
-    } catch {
-      showNotification('Failed to create channel', 'error');
+      navigate('/channel-management');
+    } catch (error) {
+      console.error('Failed to create channel:', error);
+      showNotification(error.response?.data?.message || 'Failed to create channel. Please try again.', 'error');
     } finally{
       setLoading(false);
     }
@@ -86,7 +97,7 @@ const CreateChannel = () => {
                     <Grid item xs={12} sm={4} style={{ textAlign:'center' }}>
                       <Box className="channel-avatar-wrapper">
                         <Avatar src={formData.profileImage}>
-                          {user?.name?.charAt(0) || 'U'}
+                          {user?.username?.charAt(0) || 'U'}
                         </Avatar>
                         <IconButton component="label">
                           <PhotoCamera />
@@ -97,8 +108,8 @@ const CreateChannel = () => {
                       <Typography variant="caption" display="block">Channel Profile Picture</Typography>
                     </Grid>
                     <Grid item xs={12} sm={8}>
-                      <TextField fullWidth label="Channel Name" value={formData.channelName} onChange={e => handleInputChange('channelName', e.target.value)} required />
-                      <TextField fullWidth multiline rows={3} label="Channel Description" value={formData.description} onChange={e => handleInputChange('description', e.target.value)} />
+                      <TextField fullWidth label="Channel Name" value={formData.channelName} onChange={e => handleInputChange('channelName', e.target.value)} inputProps={{ maxLength: 80 }} required />
+                      <TextField fullWidth multiline rows={3} label="Channel Description" value={formData.description} onChange={e => handleInputChange('description', e.target.value)} inputProps={{ maxLength: 1000 }} />
                       <FormControl fullWidth className="create-channel-category">
   <InputLabel>Category</InputLabel>
   <Select
@@ -149,39 +160,7 @@ const CreateChannel = () => {
                         </Select>
                       </FormControl>
                     </Grid>
-                    <Grid item xs={12} sm={6}>
-                      <TextField fullWidth label="Website" value={formData.website} onChange={e => handleInputChange('website', e.target.value)} />
-                    </Grid>
                   </Grid>
-                </Card>
-              </Grid>
-
-              {/* Social Links */}
-              <Grid item xs={12}>
-                <Card className="create-channel-card">
-                  <Typography variant="h6">Social Media Links</Typography>
-                  <Grid container spacing={2}>
-                    {Object.entries(formData.socialLinks).map(([platform, value]) => (
-                      <Grid item xs={12} sm={6} key={platform}>
-                        <TextField fullWidth label={`${platform.charAt(0).toUpperCase()+platform.slice(1)} URL`} value={value} onChange={e => handleSocialLinkChange(platform,e.target.value)} />
-                      </Grid>
-                    ))}
-                  </Grid>
-                </Card>
-              </Grid>
-
-              {/* Tags */}
-              <Grid item xs={12}>
-                <Card className="create-channel-card">
-                  <Typography variant="h6">Channel Tags</Typography>
-                  <Box className="channel-tags">
-                    {formData.tags.map(tag => <Chip key={tag} label={tag} onDelete={() => handleRemoveTag(tag)} color="primary" variant="outlined" />)}
-                  </Box>
-                  <Box style={{ display:'flex', flexWrap:'wrap', gap:'0.5rem' }}>
-                    <TextField size="small" placeholder="Add a tag" value={formData.newTag} onChange={e => handleInputChange('newTag',e.target.value)} onKeyPress={e => e.key==='Enter' && (e.preventDefault(), handleAddTag())} disabled={formData.tags.length>=10} />
-                    <Button variant="outlined" onClick={handleAddTag} disabled={!formData.newTag.trim()||formData.tags.length>=10}>Add</Button>
-                  </Box>
-                  <Typography variant="caption" color="text.secondary" style={{ display:'block', marginTop:'0.5rem' }}>Add up to 10 tags to help viewers find your channel</Typography>
                 </Card>
               </Grid>
 

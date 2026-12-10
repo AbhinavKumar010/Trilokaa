@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -8,38 +8,46 @@ import {
   Paper,
   IconButton,
   CircularProgress,
-  Divider
+  Alert,
 } from '@mui/material';
 import {
   Send as SendIcon,
   ThumbUp as ThumbUpIcon,
-  Reply as ReplyIcon
 } from '@mui/icons-material';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
+import { useNotification } from '../contexts/NotificationContext';
 import { formatDistanceToNow } from 'date-fns';
 
 const CommentSection = ({ videoId }) => {
   const { isAuthenticated, user } = useAuth();
+  const { showError } = useNotification();
   const [comments, setComments] = useState([]);
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [replyContent, setReplyContent] = useState('');
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    fetchComments();
-  }, [videoId]);
-
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const response = await axios.get(`/api/comments/video/${videoId}`);
-      setComments(response.data.comments);
+      setComments(response.data.comments || []);
     } catch (error) {
       console.error('Error fetching comments:', error);
+      setComments([]);
+      setLoadError(error.response?.data?.message || 'Could not load comments.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [videoId]);
+
+  useEffect(() => {
+    fetchComments();
+  }, [fetchComments]);
 
   const handleSubmitComment = async (e) => {
     e.preventDefault();
@@ -56,6 +64,7 @@ const CommentSection = ({ videoId }) => {
       setNewComment('');
     } catch (error) {
       console.error('Error submitting comment:', error);
+      showError(error.response?.data?.message || 'Could not post your comment.');
     } finally {
       setSubmitting(false);
     }
@@ -75,6 +84,31 @@ const CommentSection = ({ videoId }) => {
       );
     } catch (error) {
       console.error('Error liking comment:', error);
+      showError(error.response?.data?.message || 'Could not update your comment reaction.');
+    }
+  };
+
+  const handleReply = async (event, commentId) => {
+    event.preventDefault();
+    if (!replyContent.trim() || !isAuthenticated) return;
+
+    setSubmitting(true);
+    try {
+      const response = await axios.post(`/api/comments/${commentId}/replies`, {
+        content: replyContent.trim(),
+      });
+      setComments((previous) => previous.map((comment) => (
+        comment._id === commentId
+          ? { ...comment, replies: [...(comment.replies || []), response.data.reply] }
+          : comment
+      )));
+      setReplyContent('');
+      setReplyingTo(null);
+    } catch (error) {
+      console.error('Error submitting reply:', error);
+      showError(error.response?.data?.message || 'Could not post your reply.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -91,6 +125,7 @@ const CommentSection = ({ videoId }) => {
       <Typography variant="h6" gutterBottom sx={{ mb: 2 }}>
         Comments ({comments.length})
       </Typography>
+      {loadError && <Alert severity="error" sx={{ mb: 2 }}>{loadError}</Alert>}
 
       {/* Add Comment Form */}
       {isAuthenticated && (
@@ -171,13 +206,38 @@ const CommentSection = ({ videoId }) => {
                 <Typography variant="body2" color="text.secondary">
                   {comment.likeCount}
                 </Typography>
-                <IconButton size="small">
-                  <ReplyIcon fontSize="small" />
-                </IconButton>
-                <Typography variant="body2" color="text.secondary">
-                  Reply
-                </Typography>
+                {isAuthenticated && (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setReplyingTo(replyingTo === comment._id ? null : comment._id);
+                      setReplyContent('');
+                    }}
+                  >
+                    Reply
+                  </Button>
+                )}
               </Box>
+
+              {replyingTo === comment._id && (
+                <Box
+                  component="form"
+                  onSubmit={(event) => handleReply(event, comment._id)}
+                  sx={{ display: 'flex', gap: 1, mt: 1 }}
+                >
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Write a reply"
+                    value={replyContent}
+                    onChange={(event) => setReplyContent(event.target.value)}
+                    inputProps={{ maxLength: 2000 }}
+                  />
+                  <Button type="submit" disabled={!replyContent.trim() || submitting}>
+                    Send
+                  </Button>
+                </Box>
+              )}
 
               {/* Replies */}
               {comment.replies && comment.replies.length > 0 && (
@@ -212,7 +272,7 @@ const CommentSection = ({ videoId }) => {
         </Paper>
       ))}
 
-      {comments.length === 0 && (
+      {!loadError && comments.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
           No comments yet. Be the first to comment!
         </Typography>

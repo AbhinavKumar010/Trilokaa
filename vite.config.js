@@ -4,15 +4,21 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  server: {
+    proxy: {
+      '/api': 'http://localhost:5000',
+      '/uploads': 'http://localhost:5000',
+    },
+  },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+      includeAssets: ['apple-touch-icon.png', 'masked-icon.svg'],
       manifest: {
-        name: 'YouTube Clone - MERN Stack',
-        short_name: 'YouTube Clone',
-        description: 'A full-featured YouTube clone built with MERN stack',
+        name: 'Trilokaa',
+        short_name: 'Trilokaa',
+        description: 'Discover videos and creators on Trilokaa.',
         theme_color: '#ff0000',
         background_color: '#ffffff',
         display: 'standalone',

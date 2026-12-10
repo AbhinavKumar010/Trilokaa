@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -10,34 +10,40 @@ import {
   Button,
   Chip,
   Tabs,
-  Tab
+  Tab,
+  Alert,
 } from '@mui/material';
 import { useVideo } from '../contexts/VideoContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useNotification } from '../contexts/NotificationContext';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
+import { Link as RouterLink } from 'react-router-dom';
 
 const Subscriptions = () => {
   const { videos, loading, fetchSubscriptionFeed } = useVideo();
   const { isAuthenticated } = useAuth();
+  const { showError } = useNotification();
   const [subscriptions, setSubscriptions] = useState([]);
   const [activeTab, setActiveTab] = useState(0);
+  const [subscriptionsError, setSubscriptionsError] = useState('');
+
+  const fetchSubscriptions = useCallback(async () => {
+    try {
+      const response = await axios.get('/api/users/subscriptions');
+      setSubscriptions(response.data.subscriptions || []);
+    } catch (error) {
+      console.error('Error fetching subscriptions:', error);
+      setSubscriptionsError(error.response?.data?.message || 'Could not load your channels.');
+    }
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchSubscriptions();
       fetchSubscriptionFeed();
     }
-  }, [isAuthenticated]);
-
-  const fetchSubscriptions = async () => {
-    try {
-      const response = await axios.get('/api/users/subscriptions');
-      setSubscriptions(response.data.subscriptions || []);
-    } catch (error) {
-      console.error('Error fetching subscriptions:', error);
-    }
-  };
+  }, [fetchSubscriptionFeed, fetchSubscriptions, isAuthenticated]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
@@ -53,7 +59,7 @@ const Subscriptions = () => {
           <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
             Subscribe to channels to see their latest videos here
           </Typography>
-          <Button variant="contained" href="/login" size="large">
+          <Button component={RouterLink} to="/login" variant="contained" size="large">
             Sign In
           </Button>
         </Paper>
@@ -72,6 +78,11 @@ const Subscriptions = () => {
   return (
     <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 2, md: 3 } }}>
       <Container maxWidth="xl" sx={{ px: { xs: 0, sm: 2 } }}>
+        {subscriptionsError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {subscriptionsError}
+          </Alert>
+        )}
         {/* Header */}
         <Box sx={{ mb: 3 }}>
           <Typography variant="h4" gutterBottom sx={{ 
@@ -145,6 +156,11 @@ const Subscriptions = () => {
                     />
                   </Paper>
                 </Grid>
+                {subscriptionsError && (
+                  <Button sx={{ mt: 2 }} onClick={fetchSubscriptions}>
+                    Retry
+                  </Button>
+                )}
               ))}
             </Grid>
             {subscriptions.length === 0 && (

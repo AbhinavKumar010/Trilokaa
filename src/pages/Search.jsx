@@ -12,27 +12,65 @@ import {
   Container
 } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useVideo } from '../contexts/VideoContext';
 import VideoCard from '../components/VideoCard';
+import axios from 'axios';
+import { Avatar, Button, Card, CardContent } from '@mui/material';
 
 const Search = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { searchResults, loading, searchVideos } = useVideo();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [activeTab, setActiveTab] = useState(0);
   const [totalResults, setTotalResults] = useState(0);
+  const [channels, setChannels] = useState([]);
+  const [channelLoading, setChannelLoading] = useState(false);
+  const [channelError, setChannelError] = useState('');
 
   useEffect(() => {
-    if (query) {
-      performSearch();
-    }
-  }, [query]);
+    const searchQuery = searchParams.get('q') || '';
+    setQuery(searchQuery);
 
-  const performSearch = async () => {
-    const result = await searchVideos(query, { page: 1, limit: 20 });
-    setTotalResults(result.total);
-  };
+    if (!searchQuery) {
+      setTotalResults(0);
+      setChannels([]);
+      setChannelLoading(false);
+      setChannelError('');
+      return;
+    }
+
+    if (activeTab === 0) {
+      searchVideos(searchQuery, { page: 1, limit: 20 }).then((result) => {
+        setTotalResults(result?.total || 0);
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    setChannelLoading(true);
+    setChannelError('');
+    axios.get('/api/channels/search', {
+      params: { q: searchQuery },
+      signal: controller.signal,
+    })
+      .then((response) => {
+        const foundChannels = response.data.channels || [];
+        setChannels(foundChannels);
+        setTotalResults(response.data.total ?? foundChannels.length);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setChannels([]);
+        setChannelError(error.response?.data?.message || 'Unable to search channels.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setChannelLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [activeTab, searchParams, searchVideos]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -93,7 +131,7 @@ const Search = () => {
       </Box>
 
       {/* Loading */}
-      {loading && (
+      {(activeTab === 0 ? loading : channelLoading) && (
         <Box display="flex" justifyContent="center" py={4}>
           <CircularProgress />
         </Box>
@@ -113,11 +151,44 @@ const Search = () => {
           )}
 
           {activeTab === 1 && (
-            <Box>
-              <Typography variant="body1" color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
-                Channel search functionality coming soon!
-              </Typography>
-            </Box>
+            <>
+              {channelError && (
+                <Typography color="error" sx={{ textAlign: 'center', py: 2 }}>
+                  {channelError}
+                </Typography>
+              )}
+              <Grid container spacing={2}>
+                {channels.map((channel) => (
+                  <Grid item xs={12} sm={6} md={4} key={channel._id}>
+                    <Card>
+                      <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <Avatar src={channel.profileImage || channel.owner?.profilePicture}>
+                          {channel.name?.charAt(0)?.toUpperCase()}
+                        </Avatar>
+                        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                          <Typography variant="h6" noWrap>{channel.name}</Typography>
+                          <Typography variant="body2" color="text.secondary" noWrap>
+                            {channel.owner?.username ? `@${channel.owner.username}` : channel.category}
+                          </Typography>
+                        </Box>
+                        <Button
+                          size="small"
+                          onClick={() => channel.owner?._id && navigate(`/channel/${channel.owner._id}`)}
+                          disabled={!channel.owner?._id}
+                        >
+                          View
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                ))}
+              </Grid>
+              {!channelLoading && !channelError && channels.length === 0 && (
+                <Typography color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
+                  No channels found.
+                </Typography>
+              )}
+            </>
           )}
 
           {searchResults.length === 0 && activeTab === 0 && (

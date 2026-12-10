@@ -5,7 +5,8 @@ import {
   Slider,
   Typography,
   Menu,
-  MenuItem
+  MenuItem,
+  CircularProgress
 } from '@mui/material';
 import {
   PlayArrow as PlayIcon,
@@ -148,8 +149,23 @@ const EnhancedVideoPlayer = ({
           onReady={() => setIsLoading(false)}
           onBuffer={() => setIsLoading(true)}
           onBufferEnd={() => setIsLoading(false)}
+          onError={() => setIsLoading(false)}
         />
       </Box>
+
+      {isLoading && (
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <CircularProgress color="inherit" />
+        </Box>
+      )}
 
       {/* CONTROLS */}
       <Box
@@ -196,6 +212,12 @@ const EnhancedVideoPlayer = ({
           <IconButton onClick={handleMuteToggle} sx={{ color: "white" }}>
             {isMuted ? <VolumeOffIcon /> : <VolumeUpIcon />}
           </IconButton>
+          <Slider
+            aria-label="Volume"
+            value={isMuted ? 0 : volumeLevel * 100}
+            onChange={handleVolumeChange}
+            sx={{ width: 90, color: 'white' }}
+          />
 
           <Box sx={{ flexGrow: 1 }} />
 

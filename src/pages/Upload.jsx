@@ -17,11 +17,12 @@ import {
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { videoCategories } from '../data/categories';
 import axios from 'axios';
 
 const Upload = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -34,16 +35,7 @@ const Upload = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const categories = [
-    'Gaming',
-    'Music',
-    'Education',
-    'Entertainment',
-    'Sports',
-    'News',
-    'Tech',
-    'Other'
-  ];
+  const categories = [...videoCategories, 'Other'];
 
   const handleChange = (e) => {
     setFormData({
@@ -55,10 +47,20 @@ const Upload = () => {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      setFormData({
-        ...formData,
-        videoFile: file
-      });
+      if (!file.type.startsWith('video/')) {
+        setFormData((previous) => ({ ...previous, videoFile: null }));
+        setError('Please choose a valid video file.');
+        return;
+      }
+
+      if (file.size > 100 * 1024 * 1024) {
+        setFormData((previous) => ({ ...previous, videoFile: null }));
+        setError('Video files must be 100 MB or smaller.');
+        return;
+      }
+
+      setError('');
+      setFormData((previous) => ({ ...previous, videoFile: file }));
     }
   };
 
@@ -88,12 +90,11 @@ const Upload = () => {
       uploadData.append('description', formData.description);
       uploadData.append('category', formData.category);
       uploadData.append('tags', formData.tags);
-      uploadData.append('uploader', user?.username || 'Unknown');
-      uploadData.append('uploaderId', user?._id || user?.id || '');
+      const token = localStorage.getItem('token');
 
       const response = await axios.post('/api/videos', uploadData, {
         headers: {
-          'Content-Type': 'multipart/form-data',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         onUploadProgress: (progressEvent) => {
           const percentCompleted = Math.round(

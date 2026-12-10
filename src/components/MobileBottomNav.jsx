@@ -1,78 +1,77 @@
-import React from 'react';
-import { BottomNavigation, BottomNavigationAction, Paper, useTheme, useMediaQuery } from '@mui/material';
+import { BottomNavigation, BottomNavigationAction, Paper, useMediaQuery, useTheme } from '@mui/material';
 import {
-  Home as HomeIcon,
   Explore as ExploreIcon,
+  Home as HomeIcon,
+  VideoCall as UploadIcon,
   VideoLibrary as LibraryIcon,
-  AccountCircle as AccountIcon,
-  VideoCall as VideoCallIcon
+  Subscriptions as SubscriptionsIcon,
 } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocation, useNavigate } from 'react-router-dom';
+
+const destinations = [
+  { label: 'Home', path: '/', icon: <HomeIcon /> },
+  { label: 'Explore', path: '/trending', icon: <ExploreIcon /> },
+  { label: 'Upload', path: '/upload', icon: <UploadIcon /> },
+  { label: 'Subs', path: '/subscriptions', icon: <SubscriptionsIcon /> },
+  { label: 'Library', path: '/library', icon: <LibraryIcon /> },
+];
 
 const MobileBottomNav = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const navigate = useNavigate();
-  const location = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { pathname } = useLocation();
 
-  const getCurrentTab = () => {
-    const path = location.pathname;
-    if (path === '/') return 0;
-    if (path === '/trending') return 1;
-    if (path === '/library') return 2;
-    if (path === '/channel-management' || path === '/create-channel') return 3;
-    if (path === '/profile' || path === '/login' || path === '/register') return 4;
-    return 0;
-  };
-
-  const handleChange = (event, newValue) => {
-    switch (newValue) {
-      case 0: navigate('/'); break;
-      case 1: navigate('/trending'); break;
-      case 2: navigate('/library'); break;
-      case 3: navigate(isAuthenticated ? '/channel-management' : '/login'); break;
-      case 4: navigate(isAuthenticated ? '/profile' : '/login'); break;
-      default: navigate('/'); break;
-    }
-  };
+  const selected = destinations.findIndex(({ path }) => (
+    path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`)
+  ));
 
   if (!isMobile) return null;
 
   return (
     <Paper
+      component="nav"
+      aria-label="Primary mobile navigation"
+      elevation={0}
       sx={{
         position: 'fixed',
         bottom: 0,
         left: 0,
         right: 0,
-        zIndex: 1000,
-        borderTop: '1px solid #e0e0e0',
-        backgroundColor: 'white',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
+        zIndex: (currentTheme) => currentTheme.zIndex.appBar,
+        borderTop: '1px solid',
+        borderColor: 'divider',
+        bgcolor: 'rgba(255,255,255,.94)',
+        backdropFilter: 'blur(16px)',
+        pb: 'env(safe-area-inset-bottom)',
       }}
-      elevation={8}
     >
       <BottomNavigation
-        value={getCurrentTab()}
-        onChange={handleChange}
+        value={selected < 0 ? false : selected}
+        onChange={(_, index) => navigate(destinations[index].path)}
         showLabels
         sx={{
+          height: 64,
+          bgcolor: 'transparent',
           '& .MuiBottomNavigationAction-root': {
-            minWidth: 'auto',
-            padding: '6px 0',
+            minWidth: 0,
+            maxWidth: 'none',
+            color: 'text.secondary',
             '&.Mui-selected': { color: 'primary.main' },
           },
-          '& .MuiBottomNavigationAction-label': { fontSize: '0.7rem', marginTop: '4px' },
+          '& .MuiBottomNavigationAction-label': {
+            fontSize: '0.68rem',
+            fontWeight: 600,
+          },
         }}
       >
-        <BottomNavigationAction label="Home" icon={<HomeIcon />} />
-        <BottomNavigationAction label="Explore" icon={<ExploreIcon />} />
-        <BottomNavigationAction label="Library" icon={<LibraryIcon />} />
-        <BottomNavigationAction label="Channel" icon={<VideoCallIcon />} />
-        <BottomNavigationAction label={isAuthenticated ? "Profile" : "Sign In"} icon={<AccountIcon />} />
+        {destinations.map((destination) => (
+          <BottomNavigationAction
+            key={destination.path}
+            label={destination.label}
+            icon={destination.icon}
+          />
+        ))}
       </BottomNavigation>
     </Paper>
   );

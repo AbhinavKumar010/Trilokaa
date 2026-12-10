@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -9,54 +9,68 @@ import {
   Grid,
   Paper,
   CircularProgress,
-  Container
+  Container,
+  Alert,
 } from '@mui/material';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useVideo } from '../contexts/VideoContext';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
 
 const Channel = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user: currentUser, subscribeToChannel } = useAuth();
+  const { user: currentUser } = useAuth();
+  const { subscribeToChannel } = useVideo();
   const [channel, setChannel] = useState(null);
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriberCount, setSubscriberCount] = useState(0);
   const [activeTab, setActiveTab] = useState(0);
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    fetchChannelData();
-  }, [id]);
-
-  const fetchChannelData = async () => {
+  const fetchChannelData = useCallback(async (signal) => {
+    setLoading(true);
+    setLoadError('');
     try {
       const [channelResponse, videosResponse] = await Promise.all([
-        axios.get(`/api/users/${id}`),
-        axios.get(`/api/users/${id}/videos`)
+        axios.get(`/api/users/${encodeURIComponent(id)}`, { signal }),
+        axios.get(`/api/users/${encodeURIComponent(id)}/videos`, { signal })
       ]);
 
       setChannel(channelResponse.data.user);
-      setVideos(videosResponse.data.videos);
-      setSubscriberCount(channelResponse.data.user.subscriberCount);
+      setVideos(videosResponse.data.videos || []);
+      setSubscriberCount(channelResponse.data.user.subscriberCount || 0);
 
-      // Check if current user is subscribed
       if (currentUser) {
-        try {
-          const subResponse = await axios.get(`/api/subscriptions/check/${id}`);
-          setIsSubscribed(subResponse.data.isSubscribed);
-        } catch (error) {
-          console.error('Error checking subscription:', error);
-        }
+        const subResponse = await axios.get(
+          `/api/subscriptions/check/${encodeURIComponent(id)}`,
+          { signal }
+        );
+        setIsSubscribed(subResponse.data.isSubscribed);
+      } else {
+        setIsSubscribed(false);
       }
     } catch (error) {
+      if (axios.isCancel(error)) return;
       console.error('Error fetching channel data:', error);
+      setChannel(null);
+      setVideos([]);
+      if (error.response?.status !== 401) {
+        setLoadError(error.response?.data?.message || 'Could not load this channel. Please try again.');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [currentUser, id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchChannelData(controller.signal);
+    return () => controller.abort();
+  }, [fetchChannelData]);
 
   const handleSubscribe = async () => {
     if (!currentUser) {
@@ -64,14 +78,10 @@ const Channel = () => {
       return;
     }
 
-    try {
-      const result = await subscribeToChannel(id);
-      if (result) {
-        setIsSubscribed(result.isSubscribed);
-        setSubscriberCount(result.subscriberCount);
-      }
-    } catch (error) {
-      console.error('Error subscribing:', error);
+    const result = await subscribeToChannel(id);
+    if (result) {
+      setIsSubscribed(result.isSubscribed);
+      setSubscriberCount(result.subscriberCount);
     }
   };
 
@@ -84,6 +94,14 @@ const Channel = () => {
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="50vh">
         <CircularProgress />
       </Box>
+    );
+  }
+
+  if (!channel && loadError) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 4 }}>
+        <Alert severity="error">{loadError}</Alert>
+      </Container>
     );
   }
 

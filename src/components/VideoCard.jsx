@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { mediaUrl } from '../utils/mediaUrl';
 
 const VideoCard = ({ video }) => {
   const navigate = useNavigate();
@@ -22,7 +23,8 @@ const VideoCard = ({ video }) => {
 
   const handleChannelClick = (e) => {
     e.stopPropagation();
-    if (video.uploader?._id) navigate(`/channel/${video.uploader._id}`);
+    const channelId = video.uploader?._id || video.uploaderId;
+    if (channelId) navigate(`/channel/${channelId}`);
   };
 
   const formatDuration = (seconds) => {
@@ -40,6 +42,9 @@ const VideoCard = ({ video }) => {
     if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K views`;
     return `${count} views`;
   };
+  const uploaderName = typeof video.uploader === 'string'
+    ? video.uploader
+    : video.uploader?.channelName || video.uploader?.username;
 
   return (
     <Card
@@ -73,7 +78,7 @@ const VideoCard = ({ video }) => {
         <CardMedia
           component="img"
           height={200}
-          image={video.thumbnail || '/placeholder-thumbnail.jpg'}
+          image={mediaUrl(video.thumbnail || video.thumbnailUrl) || '/pwa-192x192.png'}
           alt={video.title || 'Untitled Video'}
           sx={{
             objectFit: 'cover',
@@ -124,7 +129,7 @@ const VideoCard = ({ video }) => {
           onClick={handleChannelClick}
         >
           <Avatar
-            src={video.uploader?.profilePicture || ''}
+            src={typeof video.uploader === 'object' ? mediaUrl(video.uploader?.profilePicture) : ''}
             sx={{
               width: 32,
               height: 32,
@@ -132,7 +137,7 @@ const VideoCard = ({ video }) => {
               '@media (max-width: 600px)': { width: 28, height: 28 },
             }}
           >
-            {video.uploader?.username?.charAt(0).toUpperCase() || '?'}
+            {uploaderName?.charAt(0).toUpperCase() || '?'}
           </Avatar>
           <Typography
             variant="body2"
@@ -143,7 +148,7 @@ const VideoCard = ({ video }) => {
               '@media (max-width: 600px)': { fontSize: '0.8rem' },
             }}
           >
-            {video.uploader?.channelName || video.uploader?.username || 'Unknown Channel'}
+            {uploaderName || 'Unknown Channel'}
           </Typography>
         </Box>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -8,55 +8,71 @@ import {
   Paper,
   CircularProgress,
   Container,
-  Button
+  Button,
+  IconButton,
+  Alert,
 } from '@mui/material';
 import {
   History as HistoryIcon,
   ThumbUp as ThumbUpIcon,
   PlaylistPlay as PlaylistIcon,
-  WatchLater as WatchLaterIcon
+  WatchLater as WatchLaterIcon,
+  Delete as DeleteIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useVideo } from '../contexts/VideoContext';
+import { useNotification } from '../contexts/NotificationContext';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
 
 const Library = () => {
   const navigate = useNavigate();
-  const { isAuthenticated, user } = useAuth();
-  const { videos, fetchVideos } = useVideo();
+  const { isAuthenticated } = useAuth();
+  const { showError } = useNotification();
   const [activeTab, setActiveTab] = useState(0);
   const [watchHistory, setWatchHistory] = useState([]);
   const [likedVideos, setLikedVideos] = useState([]);
+  const [watchLater, setWatchLater] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  const fetchUserData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const userResponse = await axios.get('/api/users/library');
+      const userData = userResponse.data;
+      setWatchHistory(userData.watchHistory || []);
+      setLikedVideos(userData.likedVideos || []);
+      setWatchLater(userData.watchLater || []);
+    } catch (error) {
+      console.error('Error fetching user data:', error);
+      setLoadError(error.response?.data?.message || 'Could not load your library.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchUserData();
-    }
-  }, [isAuthenticated]);
-
-  const fetchUserData = async () => {
-    setLoading(true);
-    try {
-      const [userResponse, videosResponse] = await Promise.all([
-        axios.get('/api/auth/me'),
-        fetchVideos({ page: 1, limit: 20 })
-      ]);
-
-      const userData = userResponse.data.user;
-      setWatchHistory(userData.watchHistory || []);
-      setLikedVideos(userData.likedVideos || []);
-    } catch (error) {
-      console.error('Error fetching user data:', error);
-    } finally {
+    } else {
       setLoading(false);
     }
-  };
+  }, [fetchUserData, isAuthenticated]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
+  };
+
+  const removeFromWatchLater = async (videoId) => {
+    try {
+      await axios.delete(`/api/users/watch-later/${videoId}`);
+      setWatchLater((current) => current.filter((video) => video._id !== videoId));
+    } catch (error) {
+      console.error('Error removing video from watch later:', error);
+      showError(error.response?.data?.message || 'Could not remove this video from Watch later.');
+    }
   };
 
   if (!isAuthenticated) {
@@ -103,9 +119,18 @@ const Library = () => {
           <CircularProgress />
         </Box>
       )}
+      {!loading && loadError && (
+        <Alert severity="error" action={
+          <Button color="inherit" size="small" onClick={fetchUserData}>
+            Retry
+          </Button>
+        } sx={{ mb: 3 }}>
+          {loadError}
+        </Alert>
+      )}
 
       {/* Tab Content */}
-      {!loading && (
+      {!loading && !loadError && (
         <>
           {activeTab === 0 && (
             <Box>
@@ -156,17 +181,42 @@ const Library = () => {
           {activeTab === 2 && (
             <Paper sx={{ p: 4, textAlign: 'center' }}>
               <Typography variant="body1" color="text.secondary">
-                Playlists feature coming soon!
+                Manage your saved playlists.
               </Typography>
+              <Button sx={{ mt: 2 }} variant="contained" onClick={() => navigate('/playlists')}>
+                Open playlists
+              </Button>
             </Paper>
           )}
 
           {activeTab === 3 && (
-            <Paper sx={{ p: 4, textAlign: 'center' }}>
-              <Typography variant="body1" color="text.secondary">
-                Watch later feature coming soon!
-              </Typography>
-            </Paper>
+            <Box>
+              {watchLater.length > 0 ? (
+                <Grid container spacing={3}>
+                  {watchLater.map((video) => (
+                    <Grid item xs={12} sm={6} md={4} lg={3} key={video._id}>
+                      <Box sx={{ position: 'relative' }}>
+                        <VideoCard video={video} />
+                        <IconButton
+                          aria-label={`Remove ${video.title} from watch later`}
+                          color="error"
+                          onClick={() => removeFromWatchLater(video._id)}
+                          sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'background.paper' }}
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      </Box>
+                    </Grid>
+                  ))}
+                </Grid>
+              ) : (
+                <Paper sx={{ p: 4, textAlign: 'center' }}>
+                  <Typography variant="body1" color="text.secondary">
+                    Your watch-later list is empty.
+                  </Typography>
+                </Paper>
+              )}
+            </Box>
           )}
         </>
       )}

@@ -1,8 +1,8 @@
-import { createContext, useContext, useState, useRef } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import axios from 'axios';
-import { mockVideos } from '../data/mockVideos'; // import your mockVideos array
+import { useNotification } from './NotificationContext';
 
-const VideoContext = createContext();
+const VideoContext = createContext(null);
 
 export const useVideo = () => {
   const context = useContext(VideoContext);
@@ -12,183 +12,137 @@ export const useVideo = () => {
   return context;
 };
 
-export const VideoProvider = ({ children, useMock = true }) => {
+const getErrorMessage = (error, fallback) =>
+  error.response?.data?.message || fallback;
+
+export const VideoProvider = ({ children }) => {
   const [videos, setVideos] = useState([]);
   const [currentVideo, setCurrentVideo] = useState(null);
   const [loading, setLoading] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
+  const pendingRequests = useRef(0);
+  const { showError } = useNotification();
 
-  const loadingRef = useRef(false);
-
-  // -------------------- Fetch multiple videos --------------------
-  const fetchVideos = async (params = {}) => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
+  const startRequest = useCallback(() => {
+    pendingRequests.current += 1;
     setLoading(true);
+  }, []);
 
+  const finishRequest = useCallback(() => {
+    pendingRequests.current = Math.max(0, pendingRequests.current - 1);
+    setLoading(pendingRequests.current > 0);
+  }, []);
+
+  const notifyRequestError = useCallback((error, fallback) => {
+    if (error.response?.status !== 401) {
+      showError(getErrorMessage(error, fallback));
+    }
+  }, [showError]);
+
+  const fetchVideos = useCallback(async (params = {}) => {
+    startRequest();
     try {
-      if (useMock) {
-        setVideos(mockVideos);
-        return { videos: mockVideos, total: mockVideos.length };
-      }
-
       const response = await axios.get('/api/videos', { params });
-      setVideos(response.data.videos);
+      setVideos(response.data.videos || []);
       return response.data;
     } catch (error) {
       console.error('Error fetching videos:', error);
+      setVideos([]);
+      notifyRequestError(error, 'Could not load videos. Please try again.');
       return { videos: [], total: 0 };
     } finally {
-      loadingRef.current = false;
-      setLoading(false);
+      finishRequest();
     }
-  };
+  }, [finishRequest, notifyRequestError, startRequest]);
 
-  // -------------------- Fetch single video --------------------
-  const fetchVideo = async (id) => {
-    if (!id || loadingRef.current) return null;
-    loadingRef.current = true;
-    setLoading(true);
-
+  const fetchVideo = useCallback(async (id) => {
+    if (!id) return null;
+    startRequest();
     try {
-      if (useMock) {
-        const video = mockVideos.find(v => v._id === id) || null;
-        setCurrentVideo(video);
-        return video;
-      }
-
-      const response = await axios.get(`/api/videos/${id}`);
+      const response = await axios.get(`/api/videos/${encodeURIComponent(id)}`);
       setCurrentVideo(response.data);
       return response.data;
     } catch (error) {
       console.error('Error fetching video:', error);
+      setCurrentVideo(null);
+      notifyRequestError(error, 'Could not load this video. Please try again.');
       return null;
     } finally {
-      loadingRef.current = false;
-      setLoading(false);
+      finishRequest();
     }
-  };
+  }, [finishRequest, notifyRequestError, startRequest]);
 
-  // -------------------- Search Videos --------------------
-  const searchVideos = async (query, params = {}) => {
-    if (!query) return { videos: [], total: 0 };
-    if (loadingRef.current) return;
-
-    loadingRef.current = true;
-    setLoading(true);
-
+  const fetchSubscriptionFeed = useCallback(async (params = {}) => {
+    startRequest();
     try {
-      if (useMock) {
-        const results = mockVideos.filter(video =>
-          video.title.toLowerCase().includes(query.toLowerCase())
-        );
-        setSearchResults(results);
-        return { videos: results, total: results.length };
-      }
+      const response = await axios.get('/api/subscriptions/feed', { params });
+      setVideos(response.data.videos || []);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching subscription feed:', error);
+      setVideos([]);
+      notifyRequestError(error, 'Could not load your subscriptions feed.');
+      return { videos: [], total: 0 };
+    } finally {
+      finishRequest();
+    }
+  }, [finishRequest, notifyRequestError, startRequest]);
 
+  const searchVideos = useCallback(async (query, params = {}) => {
+    if (!query) {
+      setSearchResults([]);
+      return { videos: [], total: 0 };
+    }
+
+    startRequest();
+    try {
       const response = await axios.get('/api/videos', {
         params: { search: query, ...params },
       });
-      setSearchResults(response.data.videos);
+      setSearchResults(response.data.videos || []);
       return response.data;
     } catch (error) {
       console.error('Error searching videos:', error);
+      setSearchResults([]);
+      notifyRequestError(error, 'Video search failed. Please try again.');
       return { videos: [], total: 0 };
     } finally {
-      loadingRef.current = false;
-      setLoading(false);
+      finishRequest();
     }
-  };
+  }, [finishRequest, notifyRequestError, startRequest]);
 
-  // -------------------- Like Video --------------------
   const likeVideo = async (videoId) => {
     if (!videoId) return null;
-
-    if (useMock) {
-      // Update local mock video
-      const updatedVideos = videos.map(video => {
-        if (video._id === videoId) {
-          video.likeCount = (video.likeCount || 0) + 1;
-          video.isLikedByUser = true;
-        }
-        return video;
-      });
-      setVideos(updatedVideos);
-      const updatedVideo = updatedVideos.find(v => v._id === videoId);
-      setCurrentVideo(updatedVideo);
-      return {
-        isLiked: true,
-        likeCount: updatedVideo.likeCount,
-        isDisliked: false,
-        dislikeCount: updatedVideo.dislikeCount || 0
-      };
-    }
-
     try {
-      const response = await axios.post(`/api/videos/${videoId}/like`);
+      const response = await axios.post(`/api/videos/${encodeURIComponent(videoId)}/like`);
       return response.data;
     } catch (error) {
       console.error('Error liking video:', error);
+      notifyRequestError(error, 'Could not like this video.');
       return null;
     }
   };
 
-  // -------------------- Dislike Video --------------------
   const dislikeVideo = async (videoId) => {
     if (!videoId) return null;
-
-    if (useMock) {
-      const updatedVideos = videos.map(video => {
-        if (video._id === videoId) {
-          video.dislikeCount = (video.dislikeCount || 0) + 1;
-          video.isDislikedByUser = true;
-        }
-        return video;
-      });
-      setVideos(updatedVideos);
-      const updatedVideo = updatedVideos.find(v => v._id === videoId);
-      setCurrentVideo(updatedVideo);
-      return {
-        isDisliked: true,
-        dislikeCount: updatedVideo.dislikeCount,
-        isLiked: false,
-        likeCount: updatedVideo.likeCount || 0
-      };
-    }
-
     try {
-      const response = await axios.post(`/api/videos/${videoId}/dislike`);
+      const response = await axios.post(`/api/videos/${encodeURIComponent(videoId)}/dislike`);
       return response.data;
     } catch (error) {
       console.error('Error disliking video:', error);
+      notifyRequestError(error, 'Could not update your reaction.');
       return null;
     }
   };
 
-  // -------------------- Subscribe to Channel --------------------
   const subscribeToChannel = async (channelId) => {
     if (!channelId) return null;
-
-    if (useMock) {
-      const updatedVideos = videos.map(video => {
-        if (video.uploader?._id === channelId) {
-          video.uploader.subscriberCount = (video.uploader.subscriberCount || 0) + 1;
-          video.isSubscribedByUser = true;
-        }
-        return video;
-      });
-      setVideos(updatedVideos);
-      return {
-        isSubscribed: true,
-        subscriberCount: updatedVideos.find(v => v.uploader?._id === channelId)?.uploader.subscriberCount || 0
-      };
-    }
-
     try {
-      const response = await axios.post(`/api/subscriptions/${channelId}`);
+      const response = await axios.post(`/api/subscriptions/${encodeURIComponent(channelId)}`);
       return response.data;
     } catch (error) {
       console.error('Error subscribing to channel:', error);
+      notifyRequestError(error, 'Could not update your subscription.');
       return null;
     }
   };
@@ -200,6 +154,7 @@ export const VideoProvider = ({ children, useMock = true }) => {
     searchResults,
     fetchVideos,
     fetchVideo,
+    fetchSubscriptionFeed,
     searchVideos,
     likeVideo,
     dislikeVideo,
