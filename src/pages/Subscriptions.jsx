@@ -15,7 +15,6 @@ import {
 } from '@mui/material';
 import { useVideo } from '../contexts/VideoContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useNotification } from '../contexts/NotificationContext';
 import VideoCard from '../components/VideoCard';
 import axios from 'axios';
 import { Link as RouterLink } from 'react-router-dom';
@@ -23,7 +22,6 @@ import { Link as RouterLink } from 'react-router-dom';
 const Subscriptions = () => {
   const { videos, loading, fetchSubscriptionFeed } = useVideo();
   const { isAuthenticated } = useAuth();
-  const { showError } = useNotification();
   const [subscriptions, setSubscriptions] = useState([]);
   const [activeTab, setActiveTab] = useState(0);
   const [subscriptionsError, setSubscriptionsError] = useState('');
@@ -156,13 +154,13 @@ const Subscriptions = () => {
                     />
                   </Paper>
                 </Grid>
-                {subscriptionsError && (
-                  <Button sx={{ mt: 2 }} onClick={fetchSubscriptions}>
-                    Retry
-                  </Button>
-                )}
               ))}
             </Grid>
+            {subscriptionsError && (
+              <Button sx={{ mt: 2 }} onClick={fetchSubscriptions}>
+                Retry
+              </Button>
+            )}
             {subscriptions.length === 0 && (
               <Box sx={{ textAlign: 'center', py: 8 }}>
                 <Typography variant="h6" color="text.secondary" gutterBottom>
